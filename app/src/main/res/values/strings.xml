@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ShieldFive</string>
-    <string name="app_lock_service_name">ShieldFive uygulama kilidi</string>
-    <string name="app_lock_service_description">Seçtiğiniz uygulama öne geldiğinde PIN ekranı gösterir. Yalnızca uygulama adını algılar; ekrandaki metni veya içeriği okuyamaz.</string>
 </resources>

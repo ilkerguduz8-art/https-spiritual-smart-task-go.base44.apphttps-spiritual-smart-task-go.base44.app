@@ -66,7 +66,7 @@ private fun AppRoot(context: Context) {
         }
     }
     var unlocked by remember { mutableStateOf(false) }
-    var gameUnlocked by remember { mutableStateOf(false) }
+    var assistantUnlocked by remember { mutableStateOf(false) }
 
     if (pinHashValue.isEmpty()) {
         PinScreen(
@@ -112,7 +112,6 @@ private fun AppRoot(context: Context) {
                 listOf(
                     NavItem("Ana Sayfa", Icons.Default.Dashboard),
                     NavItem("Tara", Icons.Default.Security),
-                    NavItem("Uygulamalar", Icons.Default.Apps),
                     NavItem("Asistan", Icons.Default.SportsEsports),
                     NavItem("Ayarlar", Icons.Default.Settings)
                 ).forEachIndexed { index, item ->
@@ -120,7 +119,7 @@ private fun AppRoot(context: Context) {
                         selected = selected == index,
                         onClick = {
                             selected = index
-                            if (index == 3) gameUnlocked = false
+                            if (index == 2) assistantUnlocked = false
                         },
                         icon = { Icon(item.icon, null) },
                         label = { Text(item.label) },
@@ -139,18 +138,17 @@ private fun AppRoot(context: Context) {
             when (selected) {
                 0 -> Dashboard(context)
                 1 -> ScanScreen(context)
-                2 -> AppLockScreen(context)
-                3 -> if (gameUnlocked) {
+                2 -> if (assistantUnlocked) {
                     GameScreen()
                 } else {
                     PinScreen(
-                        title = "Oyun Kilidi",
-                        buttonText = "Oyunu Aç",
+                        title = "ShieldFive PIN'i",
+                        buttonText = "Asistanı Aç",
                         onSubmit = { entered, _ ->
                             val verifiedHash = PinCredentials.verify(prefs, entered)
                             if (verifiedHash != null) {
                                 pinHashValue = verifiedHash
-                                gameUnlocked = true
+                                assistantUnlocked = true
                                 true
                             } else {
                                 false
@@ -158,7 +156,7 @@ private fun AppRoot(context: Context) {
                         }
                     )
                 }
-                4 -> SettingsScreen(context, prefs, pinHashValue) { pinHashValue = it }
+                3 -> SettingsScreen(context, prefs, pinHashValue) { pinHashValue = it }
             }
         }
     }
@@ -179,7 +177,7 @@ private fun Dashboard(context: Context) {
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text("ShieldFive", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                        Text("Güvenlik merkezine hoş geldin", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+                        Text("Yalnızca yerel PIN ve izin denetimi", color = Color(0xFFAEB6CA), fontSize = 13.sp)
                     }
                 }
             }
@@ -190,8 +188,8 @@ private fun Dashboard(context: Context) {
                     Icon(Icons.Default.VerifiedUser, null, tint = cyan, modifier = Modifier.size(42.dp))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("PIN koruması açık", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("Uygulama kilidi ve cihaz kontrolleri", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+                        Text("ShieldFive PIN koruması açık", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("PIN yalnızca bu uygulamanın içindir", color = Color(0xFFAEB6CA), fontSize = 13.sp)
                     }
                 }
             }
@@ -202,7 +200,7 @@ private fun Dashboard(context: Context) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ToolCard("Güvenlik Taraması", Icons.Default.Radar, cyan, Modifier.weight(1f))
-                ToolCard("Uygulama Kilidi", Icons.Default.Lock, purple, Modifier.weight(1f))
+                ToolCard("PIN Ayarları", Icons.Default.Lock, purple, Modifier.weight(1f))
             }
         }
         item {
@@ -211,7 +209,7 @@ private fun Dashboard(context: Context) {
                     Icon(Icons.Default.Info, null, tint = cyan)
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "Tam virüs taraması için Play Protect kullanalım.",
+                        "Bu uygulama telefon numarası, arama, SMS veya rehber izni istemez.",
                         color = Color(0xFFC8D0E2),
                         modifier = Modifier.weight(1f)
                     )
@@ -316,88 +314,6 @@ private fun scanInstalledApps(context: Context): String {
         "Kontrol edilen kullanıcı uygulamalarında belirgin yüksek riskli izin kümesi bulunmadı."
     else
         "${suspicious} uygulamada birden fazla hassas izin bulundu:\n• " + risky.joinToString("\n• ")
-}
-
-@Composable
-private fun AppLockScreen(context: Context) {
-    val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
-    val accessibilityDisclosureShown = remember { mutableStateOf(false) }
-    var lockedPackages by remember {
-        mutableStateOf(prefs.getStringSet("locked_packages", emptySet())?.toSet().orEmpty())
-    }
-    val apps = remember {
-        val pm = context.packageManager
-        pm.getInstalledApplications(0)
-            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
-            .filter { it.packageName != context.packageName }
-            .sortedBy { it.loadLabel(pm).toString().lowercase() }
-    }
-    LazyColumn(Modifier.fillMaxSize().background(bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text("Uygulama Kilidi", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("Kilitlemek istediğin uygulamaları seç.", color = Color(0xFFAEB6CA))
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A))) {
-                Text(
-                "Seçtiklerini korumak için ShieldFive Erişilebilirlik hizmetini açmalısın. Hizmet yalnızca öndeki uygulamanın adını görür; ekran içeriğini okuyamaz.",
-                    Modifier.padding(14.dp),
-                    color = Color(0xFFD7DDEF),
-                    fontSize = 13.sp
-                )
-            }
-        }
-        item {
-            Button(
-                onClick = { accessibilityDisclosureShown.value = true },
-                colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
-            ) { Text("Erişilebilirlik ayarlarını aç") }
-        }
-        items(apps) { app ->
-            val checked = app.packageName in lockedPackages
-            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                        Text(app.loadLabel(context.packageManager).toString(), color = Color.White)
-                        Text(app.packageName, color = Color(0xFF8992A8), fontSize = 11.sp)
-                    }
-                    Checkbox(
-                        checked = checked,
-                        onCheckedChange = { value ->
-                            val next = if (value) lockedPackages + app.packageName else lockedPackages - app.packageName
-                            lockedPackages = next
-                            prefs.edit().putStringSet("locked_packages", next).apply()
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = cyan, uncheckedColor = Color(0xFF8992A8))
-                    )
-                }
-            }
-            if (accessibilityDisclosureShown.value) {
-                AlertDialog(
-                    onDismissRequest = { accessibilityDisclosureShown.value = false },
-                    title = { Text("Uygulama kilidi izni") },
-                    text = {
-                        Text(
-                            "Seçtiğin uygulamaları PIN ekranıyla korumak için ShieldFive, Android Erişilebilirlik hizmetini kullanır. Hizmet yalnızca öndeki uygulamanın adını algılar; ekran metnini, yazdıklarını veya kişisel içeriğini okuyup kaydetmez ya da göndermez. Android ayarlarında izni dilediğin zaman kapatabilirsin."
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            accessibilityDisclosureShown.value = false
-                            context.startActivity(
-                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }) { Text("Anladım, ayarlara git") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { accessibilityDisclosureShown.value = false }) {
-                            Text("Vazgeç")
-                        }
-                    }
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -527,9 +443,15 @@ private fun SettingsScreen(
                 Column(Modifier.padding(18.dp)) {
                     Text("Hakkında", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("ShieldFive 1.3.0", color = cyan)
+                    Text("ShieldFive 1.4.0", color = cyan)
                     Text(
-                        "Cihaz güvenliği için yerel kontroller sunar. Gerçek zamanlı virüs koruması Google Play Protect tarafından sağlanır.",
+                        "PIN yalnızca ShieldFive'ı korur; diğer uygulamaları kilitlemez. Telefon numarası, arama, SMS veya rehber izni istemez.",
+                        color = Color(0xFFAEB6CA),
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "İzin denetimi başlatıcı uygulamalarının bildirdiği hassas izinlere bakar; virüs taraması değildir.",
                         color = Color(0xFFAEB6CA),
                         fontSize = 13.sp
                     )
