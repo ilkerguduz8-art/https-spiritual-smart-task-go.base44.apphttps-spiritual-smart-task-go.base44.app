@@ -19,8 +19,8 @@ Göndermeden önce Play Console'un güncel koşullarını kontrol et ve formlar�
 
 - `PRIVACY_POLICY.md` dosyasını herkese açık, kalıcı bir HTTPS adresinde yayımla ve adresini Play Console'a gir.
 - Uygulama Android 16 / API 36'yı hedefler; yeni Play Console gereksinimlerini gönderim gününde yeniden kontrol et.
-- Erişilebilirlik hizmetini beyan et. Uygulama içindeki açıklama ve Console beyanında, hizmetin yalnızca kullanıcının seçtiği uygulamalarda PIN katmanı göstermek için öndeki uygulamanın kimliğini kullandığını belirt. Pencere içeriği okunmaz ve kullanım olayları gönderilmez. İznin kabul edilip edilmeyeceğine Google karar verir; onay garanti değildir.
 - Paket görünürlüğü ve uygulama erişimi beyanlarını kontrol et. Uygulama `QUERY_ALL_PACKAGES` yerine başlatıcı uygulamalarını sorgular.
+- Uygulama başka uygulamaları izlemez veya kilitlemez; Erişilebilirlik API'si kullanmaz.
 - Data safety, içerik derecelendirmesi, hedef kitle, uygulama erişimi ve mağaza sayfası formlarını güncel politikalara göre tamamla.
 - Daha geniş yayından önce imzalı paketi Play'in dahili test kanalında tabletinde kurup dene.
 
