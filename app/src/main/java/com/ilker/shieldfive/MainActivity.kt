@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ilker.shieldfive.ui.theme.ShieldFiveTheme
+import kotlinx.coroutines.delay
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -116,7 +117,7 @@ private fun AppRoot(context: Context) {
                     NavItem("Ana Sayfa", Icons.Default.Dashboard),
                     NavItem("Tara", Icons.Default.Security),
                     NavItem("Uygulamalar", Icons.Default.Apps),
-                    NavItem("Oyun", Icons.Default.SportsEsports),
+                    NavItem("Asistan", Icons.Default.SportsEsports),
                     NavItem("Ayarlar", Icons.Default.Settings)
                 ).forEachIndexed { index, item ->
                     NavigationBarItem(
@@ -171,17 +172,25 @@ private fun Dashboard(context: Context) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("ShieldFive", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Cihazını koru, riskleri fark et.", color = Color(0xFFAEB6CA))
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(24.dp)) {
+                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Shield, null, tint = cyan, modifier = Modifier.size(58.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("ShieldFive", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                        Text("Güvenlik merkezine hoş geldin", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+                    }
+                }
+            }
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Shield, null, tint = cyan, modifier = Modifier.size(62.dp))
+                    Icon(Icons.Default.VerifiedUser, null, tint = cyan, modifier = Modifier.size(42.dp))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Güvenlik özeti", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("Kuruluma göre hızlı kontrol", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+                        Text("PIN koruması açık", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Uygulama kilidi ve cihaz kontrolleri", color = Color(0xFFAEB6CA), fontSize = 13.sp)
                     }
                 }
             }
@@ -206,7 +215,9 @@ private fun Dashboard(context: Context) {
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                        context.startActivity(
+                            Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
                     }) { Text("Kontrol", color = cyan) }
                 }
             }
@@ -233,7 +244,10 @@ private fun ScanScreen(context: Context) {
     LazyColumn(Modifier.fillMaxSize().background(bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Text("Güvenlik Taraması", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("Kurulu uygulamalar ve riskli izinler", color = Color(0xFFAEB6CA))
+            Text(
+                "Kurulu uygulamaların hassas izinleri kontrol edilir. Android kısıtlamaları nedeniyle diğer uygulamaların özel dosyaları taranamaz.",
+                color = Color(0xFFAEB6CA)
+            )
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
@@ -324,11 +338,23 @@ private fun AppLockScreen(context: Context) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A))) {
                 Text(
-                    "Not: Android, normal uygulamanın başka uygulamaları kalıcı olarak kilitlemesini kısıtlar. Bu seçim bir yapılandırma kaydıdır.",
+                "Seçtiklerini korumak için ShieldFive Erişilebilirlik hizmetini açmalısın. Hizmet yalnızca öndeki uygulamanın adını görür; ekran içeriğini okuyamaz.",
                     Modifier.padding(14.dp),
                     color = Color(0xFFD7DDEF),
                     fontSize = 13.sp
                 )
+            }
+        }
+        item {
+            Button(
+                onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
+            ) {
+                Text("Erişilebilirlik ayarlarını aç")
             }
         }
         items(apps) { app ->
@@ -366,7 +392,9 @@ private fun GameScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Sayı Tahmin Oyunu", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("ShieldFive Asistanı", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        GameHelper()
+        Text("Sayı oyunu", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Üç haneli sayıyı tahmin et", color = Color(0xFFAEB6CA))
@@ -400,7 +428,6 @@ private fun GameScreen() {
             colors = ButtonDefaults.buttonColors(containerColor = purple)
         ) { Text("Kontrol Et") }
         if (result.isNotEmpty()) Text(result, color = Color.White, textAlign = TextAlign.Center)
-        GameHelper()
     }
 }
 
@@ -481,7 +508,7 @@ private fun SettingsScreen(
                 Column(Modifier.padding(18.dp)) {
                     Text("Hakkında", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("ShieldFive 1.0", color = cyan)
+                    Text("ShieldFive 1.2.0", color = cyan)
                     Text(
                         "Cihaz güvenliği için yerel kontroller sunar. Gerçek zamanlı virüs koruması Google Play Protect tarafından sağlanır.",
                         color = Color(0xFFAEB6CA),
@@ -504,6 +531,21 @@ private fun PinScreen(
     var pin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    var failedAttempts by remember { mutableIntStateOf(0) }
+    var lockoutUntil by remember { mutableStateOf(0L) }
+    var secondsLeft by remember { mutableIntStateOf(0) }
+    LaunchedEffect(lockoutUntil) {
+        while (lockoutUntil > System.currentTimeMillis()) {
+            secondsLeft = ((lockoutUntil - System.currentTimeMillis() + 999) / 1000).toInt()
+            delay(1000)
+        }
+        if (lockoutUntil != 0L) {
+            lockoutUntil = 0L
+            secondsLeft = 0
+            failedAttempts = 0
+            error = false
+        }
+    }
     val rootModifier = if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize().background(bg).padding(24.dp)
     Column(
         modifier = rootModifier,
@@ -545,18 +587,30 @@ private fun PinScreen(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        if (error) Text(
-            if (confirmPin) "PIN'ler eşleşmedi veya PIN doğru değil. Tekrar dene." else "PIN doğru değil. Tekrar dene.",
-            color = Color(0xFFFF8383)
-        )
+        when {
+            lockoutUntil > 0L -> Text("İki yanlış deneme. $secondsLeft saniye bekle.", color = Color(0xFFFF8383))
+            error -> Text(
+                if (confirmPin) "PIN'ler eşleşmedi veya PIN doğru değil. Tekrar dene." else "PIN doğru değil. Tekrar dene.",
+                color = Color(0xFFFF8383)
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Button(
-            enabled = pin.length == 5 && (!confirmPin || confirmation.length == 5),
+            enabled = pin.length == 5 && (!confirmPin || confirmation.length == 5) && lockoutUntil == 0L,
             onClick = {
-                error = !onSubmit(pin, confirmation)
-                if (!error) {
+                if (onSubmit(pin, confirmation)) {
+                    error = false
+                    failedAttempts = 0
                     pin = ""
                     confirmation = ""
+                } else {
+                    failedAttempts++
+                    error = true
+                    if (failedAttempts >= 2) {
+                        failedAttempts = 0
+                        lockoutUntil = System.currentTimeMillis() + 60_000L
+                        secondsLeft = 60
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
