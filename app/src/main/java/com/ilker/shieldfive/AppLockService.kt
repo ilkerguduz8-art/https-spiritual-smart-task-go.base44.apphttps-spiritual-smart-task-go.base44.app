@@ -20,7 +20,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.os.Handler
 import android.os.Looper
-import java.security.MessageDigest
 
 class AppLockService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -38,7 +37,13 @@ class AppLockService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val foregroundPackage = event?.packageName?.toString() ?: return
-        if (foregroundPackage == packageName || overlay != null) return
+        if (foregroundPackage == packageName) return
+
+        if (overlay != null && foregroundPackage != activePackage) {
+            dismissOverlay()
+        } else if (overlay != null) {
+            return
+        }
 
         if (activePackage != foregroundPackage) {
             activePackage = foregroundPackage
@@ -153,8 +158,7 @@ class AppLockService : AccessibilityService() {
                 status.text = "5 rakamlı PIN'ini gir."
                 return@setOnClickListener
             }
-            val expected = prefs.getString("pin_hash", null)
-            if (expected != null && pinHash(pin) == expected) {
+            if (PinCredentials.verify(prefs, pin) != null) {
                 prefs.edit().remove("failed_attempts").remove("lockout_until").apply()
                 unlockedPackage = targetPackage
                 dismissOverlay()
@@ -201,11 +205,6 @@ class AppLockService : AccessibilityService() {
         val current = overlay ?: return
         overlay = null
         if (::windowManager.isInitialized) windowManager.removeView(current)
-    }
-
-    private fun pinHash(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun rounded(color: Int, radiusDp: Int): GradientDrawable =

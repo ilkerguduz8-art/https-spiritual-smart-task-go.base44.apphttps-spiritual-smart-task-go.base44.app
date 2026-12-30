@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,18 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ilker.shieldfive.ui.theme.ShieldFiveTheme
 import kotlinx.coroutines.delay
-import java.security.MessageDigest
 import java.util.Locale
 
 private val bg = Color(0xFF0B1020)
 private val surface = Color(0xFF151B2E)
 private val cyan = Color(0xFF58E7D7)
 private val purple = Color(0xFF8F7AF6)
-
-private fun pinHash(value: String): String {
-    val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-    return bytes.joinToString("") { "%02x".format(it) }
-}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +57,7 @@ private fun AppRoot(context: Context) {
     var pinHashValue by remember {
         mutableStateOf(
             prefs.getString("pin_hash", null)
-                ?: legacyPin?.let(::pinHash).orEmpty()
+                ?: legacyPin?.let { PinCredentials.legacyHash(it) }.orEmpty()
         )
     }
     LaunchedEffect(pinHashValue) {
@@ -82,8 +77,7 @@ private fun AppRoot(context: Context) {
                 if (entered != confirmation) {
                     false
                 } else {
-                    pinHashValue = pinHash(entered)
-                    prefs.edit().putString("pin_hash", pinHashValue).apply()
+                    pinHashValue = PinCredentials.save(prefs, entered)
                     unlocked = true
                     true
                 }
@@ -97,7 +91,9 @@ private fun AppRoot(context: Context) {
             title = "ShieldFive Kilidi",
             buttonText = "Kilidi Aç",
             onSubmit = { entered, _ ->
-                if (pinHash(entered) == pinHashValue) {
+                val verifiedHash = PinCredentials.verify(prefs, entered)
+                if (verifiedHash != null) {
+                    pinHashValue = verifiedHash
                     unlocked = true
                     true
                 } else {
@@ -151,9 +147,14 @@ private fun AppRoot(context: Context) {
                         title = "Oyun Kilidi",
                         buttonText = "Oyunu Aç",
                         onSubmit = { entered, _ ->
-                            val matches = pinHash(entered) == pinHashValue
-                            if (matches) gameUnlocked = true
-                            matches
+                            val verifiedHash = PinCredentials.verify(prefs, entered)
+                            if (verifiedHash != null) {
+                                pinHashValue = verifiedHash
+                                gameUnlocked = true
+                                true
+                            } else {
+                                false
+                            }
                         }
                     )
                 }
@@ -320,6 +321,7 @@ private fun scanInstalledApps(context: Context): String {
 @Composable
 private fun AppLockScreen(context: Context) {
     val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
+    val accessibilityDisclosureShown = remember { mutableStateOf(false) }
     var lockedPackages by remember {
         mutableStateOf(prefs.getStringSet("locked_packages", emptySet())?.toSet().orEmpty())
     }
@@ -347,15 +349,9 @@ private fun AppLockScreen(context: Context) {
         }
         item {
             Button(
-                onClick = {
-                    context.startActivity(
-                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                },
+                onClick = { accessibilityDisclosureShown.value = true },
                 colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
-            ) {
-                Text("Erişilebilirlik ayarlarını aç")
-            }
+            ) { Text("Erişilebilirlik ayarlarını aç") }
         }
         items(apps) { app ->
             val checked = app.packageName in lockedPackages
@@ -375,6 +371,30 @@ private fun AppLockScreen(context: Context) {
                         colors = CheckboxDefaults.colors(checkedColor = cyan, uncheckedColor = Color(0xFF8992A8))
                     )
                 }
+            }
+            if (accessibilityDisclosureShown.value) {
+                AlertDialog(
+                    onDismissRequest = { accessibilityDisclosureShown.value = false },
+                    title = { Text("Uygulama kilidi izni") },
+                    text = {
+                        Text(
+                            "Seçtiğin uygulamaları PIN ekranıyla korumak için ShieldFive, Android Erişilebilirlik hizmetini kullanır. Hizmet yalnızca öndeki uygulamanın adını algılar; ekran metnini, yazdıklarını veya kişisel içeriğini okuyup kaydetmez ya da göndermez. Android ayarlarında izni dilediğin zaman kapatabilirsin."
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            accessibilityDisclosureShown.value = false
+                            context.startActivity(
+                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }) { Text("Anladım, ayarlara git") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { accessibilityDisclosureShown.value = false }) {
+                            Text("Vazgeç")
+                        }
+                    }
+                )
             }
         }
     }
@@ -493,8 +513,7 @@ private fun SettingsScreen(
                             if (value != confirmation) {
                                 false
                             } else {
-                                val hash = pinHash(value)
-                                prefs.edit().putString("pin_hash", hash).remove("pin").apply()
+                                val hash = PinCredentials.save(prefs, value)
                                 onPinChanged(hash)
                                 true
                             }
@@ -508,7 +527,7 @@ private fun SettingsScreen(
                 Column(Modifier.padding(18.dp)) {
                     Text("Hakkında", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("ShieldFive 1.2.0", color = cyan)
+                    Text("ShieldFive 1.3.0", color = cyan)
                     Text(
                         "Cihaz güvenliği için yerel kontroller sunar. Gerçek zamanlı virüs koruması Google Play Protect tarafından sağlanır.",
                         color = Color(0xFFAEB6CA),
@@ -528,18 +547,26 @@ private fun PinScreen(
     confirmPin: Boolean = false,
     onSubmit: (String, String) -> Boolean
 ) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
     var pin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    var failedAttempts by remember { mutableIntStateOf(0) }
-    var lockoutUntil by remember { mutableStateOf(0L) }
+    var failedAttempts by remember { mutableIntStateOf(prefs.getInt("failed_attempts", 0)) }
+    var lockoutUntil by remember { mutableLongStateOf(prefs.getLong("lockout_until", 0L)) }
     var secondsLeft by remember { mutableIntStateOf(0) }
     LaunchedEffect(lockoutUntil) {
+        if (lockoutUntil > 0L && lockoutUntil <= System.currentTimeMillis()) {
+            prefs.edit().remove("lockout_until").putInt("failed_attempts", 0).apply()
+            lockoutUntil = 0L
+            failedAttempts = 0
+        }
         while (lockoutUntil > System.currentTimeMillis()) {
             secondsLeft = ((lockoutUntil - System.currentTimeMillis() + 999) / 1000).toInt()
             delay(1000)
         }
         if (lockoutUntil != 0L) {
+            prefs.edit().remove("lockout_until").putInt("failed_attempts", 0).apply()
             lockoutUntil = 0L
             secondsLeft = 0
             failedAttempts = 0
@@ -601,15 +628,21 @@ private fun PinScreen(
                 if (onSubmit(pin, confirmation)) {
                     error = false
                     failedAttempts = 0
+                    prefs.edit().remove("failed_attempts").remove("lockout_until").apply()
                     pin = ""
                     confirmation = ""
                 } else {
-                    failedAttempts++
                     error = true
-                    if (failedAttempts >= 2) {
-                        failedAttempts = 0
-                        lockoutUntil = System.currentTimeMillis() + 60_000L
-                        secondsLeft = 60
+                    if (!confirmPin) {
+                        failedAttempts++
+                        prefs.edit().putInt("failed_attempts", failedAttempts).apply()
+                        if (failedAttempts >= 2) {
+                            failedAttempts = 0
+                            lockoutUntil = System.currentTimeMillis() + 60_000L
+                            prefs.edit().putInt("failed_attempts", 0)
+                                .putLong("lockout_until", lockoutUntil).apply()
+                            secondsLeft = 60
+                        }
                     }
                 }
             },
