@@ -11,7 +11,7 @@ ShieldFive processes the PIN and security checks on your device.
 - The permission check examines permissions declared by launcher-visible installed apps. It does not inspect their private files or determine whether they contain malware.
 - PIN failure counts, the temporary lock timer, and preferences remain in app-private storage.
 - Android app-data backup is disabled so these private preferences are not included in the device's app-backup data by ShieldFive.
-- The assistant uses fixed offline hint rules. It does not send questions to an AI service.
+- The app has no game or networked assistant.
 
 ## Collection and sharing
 

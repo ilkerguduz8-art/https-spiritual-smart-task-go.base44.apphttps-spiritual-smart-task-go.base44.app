@@ -24,4 +24,4 @@ Göndermeden önce Play Console'un güncel koşullarını kontrol et ve formlar�
 - Data safety, içerik derecelendirmesi, hedef kitle, uygulama erişimi ve mağaza sayfası formlarını güncel politikalara göre tamamla.
 - Daha geniş yayından önce imzalı paketi Play'in dahili test kanalında tabletinde kurup dene.
 
-Yerel izin denetleyicisi zararlı yazılım tarayıcısı değildir; çevrimdışı asistan da üretken yapay zekâ hizmeti değildir. Mağaza sayfasında özellikleri olduğundan güçlü gösterme.
+Yerel izin denetleyicisi zararlı yazılım tarayıcısı değildir. Mağaza sayfasında özellikleri olduğundan güçlü gösterme.

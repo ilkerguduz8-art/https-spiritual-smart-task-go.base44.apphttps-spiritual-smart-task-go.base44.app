@@ -4,17 +4,22 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -32,12 +37,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ilker.shieldfive.ui.theme.ShieldFiveTheme
 import kotlinx.coroutines.delay
-import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val bg = Color(0xFF0B1020)
-private val surface = Color(0xFF151B2E)
-private val cyan = Color(0xFF58E7D7)
-private val purple = Color(0xFF8F7AF6)
+private val bg = Color(0xFF09120F)
+private val surface = Color(0xFF14201B)
+private val cyan = Color(0xFF9DEB55)
+private val purple = Color(0xFF49C99A)
+private val muted = Color(0xFF9BAAA2)
+
+private val sensitivePermissions = linkedMapOf(
+    android.Manifest.permission.CAMERA to "Kamera",
+    android.Manifest.permission.RECORD_AUDIO to "Mikrofon",
+    android.Manifest.permission.ACCESS_FINE_LOCATION to "Kesin konum",
+    android.Manifest.permission.ACCESS_COARSE_LOCATION to "Yaklaşık konum",
+    android.Manifest.permission.READ_CONTACTS to "Kişiler",
+    android.Manifest.permission.READ_SMS to "SMS",
+    android.Manifest.permission.CALL_PHONE to "Telefon araması"
+)
+
+private data class AppPermissionFinding(
+    val name: String,
+    val packageName: String,
+    val permissions: List<String>
+)
+
+private data class PermissionScan(
+    val visibleApps: Int,
+    val findings: List<AppPermissionFinding>
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,8 +95,6 @@ private fun AppRoot(context: Context) {
         }
     }
     var unlocked by remember { mutableStateOf(false) }
-    var assistantUnlocked by remember { mutableStateOf(false) }
-
     if (pinHashValue.isEmpty()) {
         PinScreen(
             title = "İlk kurulum",
@@ -111,15 +138,14 @@ private fun AppRoot(context: Context) {
             NavigationBar(containerColor = surface) {
                 listOf(
                     NavItem("Ana Sayfa", Icons.Default.Dashboard),
-                    NavItem("Tara", Icons.Default.Security),
-                    NavItem("Asistan", Icons.Default.SportsEsports),
+                    NavItem("Kontrol", Icons.Default.Security),
+                    NavItem("Gizlilik", Icons.Default.PrivacyTip),
                     NavItem("Ayarlar", Icons.Default.Settings)
                 ).forEachIndexed { index, item ->
                     NavigationBarItem(
                         selected = selected == index,
                         onClick = {
                             selected = index
-                            if (index == 2) assistantUnlocked = false
                         },
                         icon = { Icon(item.icon, null) },
                         label = { Text(item.label) },
@@ -136,26 +162,9 @@ private fun AppRoot(context: Context) {
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (selected) {
-                0 -> Dashboard(context)
+                0 -> Dashboard(context) { selected = it }
                 1 -> ScanScreen(context)
-                2 -> if (assistantUnlocked) {
-                    GameScreen()
-                } else {
-                    PinScreen(
-                        title = "ShieldFive PIN'i",
-                        buttonText = "Asistanı Aç",
-                        onSubmit = { entered, _ ->
-                            val verifiedHash = PinCredentials.verify(prefs, entered)
-                            if (verifiedHash != null) {
-                                pinHashValue = verifiedHash
-                                assistantUnlocked = true
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    )
-                }
+                2 -> PrivacyScreen(context)
                 3 -> SettingsScreen(context, prefs, pinHashValue) { pinHashValue = it }
             }
         }
@@ -165,19 +174,58 @@ private fun AppRoot(context: Context) {
 private data class NavItem(val label: String, val icon: ImageVector)
 
 @Composable
-private fun Dashboard(context: Context) {
+private fun Dashboard(context: Context, onNavigate: (Int) -> Unit) {
+    val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
+    val lastScan = prefs.getLong("last_scan_at", 0L)
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(bg).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(24.dp)) {
-                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Shield, null, tint = cyan, modifier = Modifier.size(58.dp))
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text("ShieldFive", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                        Text("Yalnızca yerel PIN ve izin denetimi", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = surface),
+                shape = RoundedCornerShape(28.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(Color(0xFF183B28), surface)))
+                        .padding(22.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(54.dp).background(Color(0xFF264833), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Shield, null, tint = cyan, modifier = Modifier.size(34.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text("ShieldFive", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                            Text("Güvenlik ve gizlilik merkezi", color = muted, fontSize = 13.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        if (lastScan == 0L) "İlk kontrolünü çalıştır"
+                        else "Yerel izin kontrolü hazır",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (lastScan == 0L) "Başlatıcı uygulamalarının istediği hassas izinleri incele."
+                        else "Kontrol geçmişi bu cihazda saklanır.",
+                        color = muted,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = { onNavigate(1) },
+                        colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
+                    ) {
+                        Icon(Icons.Default.Radar, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Güvenlik kontrolü")
                     }
                 }
             }
@@ -188,36 +236,41 @@ private fun Dashboard(context: Context) {
                     Icon(Icons.Default.VerifiedUser, null, tint = cyan, modifier = Modifier.size(42.dp))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("ShieldFive PIN koruması açık", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("PIN yalnızca bu uygulamanın içindir", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+                        Text("Uygulama PIN'i etkin", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("PIN yalnızca ShieldFive'ı korur", color = muted, fontSize = 13.sp)
                     }
                 }
             }
         }
         item {
-            Text("Araçlar", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            Text("Güvenlik araçları", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ToolCard("Güvenlik Taraması", Icons.Default.Radar, cyan, Modifier.weight(1f))
-                ToolCard("PIN Ayarları", Icons.Default.Lock, purple, Modifier.weight(1f))
+                ToolCard(
+                    "İzin kontrolü",
+                    Icons.Default.Security,
+                    cyan,
+                    Modifier.weight(1f).clickable { onNavigate(1) }
+                )
+                ToolCard(
+                    "Gizlilik özeti",
+                    Icons.Default.PrivacyTip,
+                    purple,
+                    Modifier.weight(1f).clickable { onNavigate(2) }
+                )
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(18.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Info, null, tint = cyan)
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "Bu uygulama telefon numarası, arama, SMS veya rehber izni istemez.",
-                        color = Color(0xFFC8D0E2),
+                        "İzin isteyen uygulamalar. Bilgiler cihazda kalır.",
+                        color = Color(0xFFD8E5DC),
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }) { Text("Kontrol", color = cyan) }
                 }
             }
         }
@@ -236,174 +289,239 @@ private fun ToolCard(title: String, icon: ImageVector, color: Color, modifier: M
 
 @Composable
 private fun ScanScreen(context: Context) {
+    val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
+    val scope = rememberCoroutineScope()
     var scanning by remember { mutableStateOf(false) }
-    var done by remember { mutableStateOf(false) }
-    var findings by remember { mutableStateOf("") }
+    var scan by remember { mutableStateOf<PermissionScan?>(null) }
 
-    LazyColumn(Modifier.fillMaxSize().background(bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize().background(bg).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         item {
-            Text("Güvenlik Taraması", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Kurulu uygulamaların hassas izinleri kontrol edilir. Android kısıtlamaları nedeniyle diğer uygulamaların özel dosyaları taranamaz.",
-                color = Color(0xFFAEB6CA)
-            )
+            ScreenHeading("Güvenlik kontrolü", "Cihazındaki görünür uygulamaların istediği hassas izinler.")
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        if (done) Icons.Default.VerifiedUser else Icons.Default.Radar,
-                        null,
-                        tint = if (done) cyan else purple,
-                        modifier = Modifier.size(90.dp)
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (scanning) "Uygulamalar inceleniyor..." else if (done) "Tarama tamamlandı" else "Henüz tarama yapılmadı",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(18.dp))
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Radar, null, tint = cyan, modifier = Modifier.size(34.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (scanning) "Kontrol ediliyor"
+                                else scan?.let { "${it.visibleApps} uygulama kontrol edildi" } ?: "Yerel izin özeti",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("Hiçbir uygulama verisi cihazdan gönderilmez.", color = muted, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
                     Button(
                         enabled = !scanning,
                         onClick = {
-                            scanning = true
-                            val result = scanInstalledApps(context)
-                            findings = result
-                            scanning = false
-                            done = true
+                            scope.launch {
+                                scanning = true
+                                scan = withContext(Dispatchers.IO) { scanInstalledApps(context) }
+                                prefs.edit().putLong("last_scan_at", System.currentTimeMillis()).apply()
+                                scanning = false
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
                     ) {
-                        Text("Şimdi Tara")
+                        Text(if (scanning) "Kontrol ediliyor…" else "Şimdi kontrol et")
                     }
                 }
             }
         }
-        if (done) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(18.dp)) {
-                Text(findings, Modifier.padding(18.dp), color = Color(0xFFD7DDEF))
-            }
-        }
-    }
-}
-
-private fun scanInstalledApps(context: Context): String {
-    val pm = context.packageManager
-    val apps = pm.getInstalledApplications(0)
-    var suspicious = 0
-    val risky = mutableListOf<String>()
-    val riskyPermissions = setOf(
-        android.Manifest.permission.READ_SMS,
-        android.Manifest.permission.RECORD_AUDIO,
-        android.Manifest.permission.CAMERA,
-        android.Manifest.permission.ACCESS_FINE_LOCATION
-    )
-    apps.forEach { app ->
-        if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0) return@forEach
-        val requested = try {
-            pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions?.toSet().orEmpty()
-        } catch (_: Exception) { emptySet() }
-        val matched = requested.intersect(riskyPermissions)
-        if (matched.size >= 2) {
-            suspicious++
-            risky.add(app.loadLabel(pm).toString())
-        }
-    }
-    return if (suspicious == 0)
-        "Kontrol edilen kullanıcı uygulamalarında belirgin yüksek riskli izin kümesi bulunmadı."
-    else
-        "${suspicious} uygulamada birden fazla hassas izin bulundu:\n• " + risky.joinToString("\n• ")
-}
-
-@Composable
-private fun GameScreen() {
-    var target by remember { mutableStateOf((100..999).random()) }
-    var guess by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf("") }
-    var score by remember { mutableStateOf(0) }
-
-    Column(
-        Modifier.fillMaxSize().background(bg).padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text("ShieldFive Asistanı", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        GameHelper()
-        Text("Sayı oyunu", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
-            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Üç haneli sayıyı tahmin et", color = Color(0xFFAEB6CA))
-                Spacer(Modifier.height(12.dp))
-                Text(target.toString(), color = cyan, fontSize = 42.sp, fontWeight = FontWeight.Black)
-                Text("Hatırla, sonra tahminini yaz", color = Color(0xFFAEB6CA), fontSize = 13.sp)
-            }
-        }
-        OutlinedTextField(
-            value = guess,
-            onValueChange = { guess = it.filter(Char::isDigit).take(3) },
-            label = { Text("Tahmin") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(
-            onClick = {
-                if (guess == target.toString()) {
-                    score++
-                    result = "Doğru! Puan: $score"
-                    target = (100..999).random()
-                    guess = ""
-                } else {
-                    result = "Yanlış. Doğru sayı: $target"
-                    target = (100..999).random()
-                    guess = ""
+        scan?.let { result ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (result.findings.isEmpty()) Icons.Default.CheckCircle else Icons.Default.Info,
+                            null,
+                            tint = if (result.findings.isEmpty()) cyan else Color(0xFFFFC46B),
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                if (result.findings.isEmpty()) "Bu kontrolde eşleşme bulunmadı"
+                                else "${result.findings.size} uygulamada hassas izin isteği var",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("İzin istemesi tek başına kötü amaçlı olduğu anlamına gelmez.", color = muted, fontSize = 12.sp)
+                        }
+                    }
                 }
-            },
-            enabled = guess.length == 3,
-            colors = ButtonDefaults.buttonColors(containerColor = purple)
-        ) { Text("Kontrol Et") }
-        if (result.isNotEmpty()) Text(result, color = Color.White, textAlign = TextAlign.Center)
+            }
+            items(result.findings, key = { it.packageName }) { finding ->
+                PermissionFindingCard(finding)
+            }
+        }
+        item { DisclaimerCard("Bu bir virüs taraması değildir. Android, diğer uygulamaların özel dosyalarını incelemeye izin vermez.") }
     }
 }
 
 @Composable
-private fun GameHelper() {
-    var question by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Akıllı Oyun Yardımcısı", color = Color.White, fontWeight = FontWeight.Bold)
-        Text("İnternet kullanmadan temel oyun ipuçları verir.", color = Color(0xFFAEB6CA), fontSize = 13.sp)
-        OutlinedTextField(
-            value = question,
-            onValueChange = { question = it },
-            label = { Text("Oyunu veya takıldığın bölümü yaz") },
-            minLines = 2,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(onClick = { answer = gameHint(question) }, colors = ButtonDefaults.buttonColors(containerColor = purple)) {
-            Text("İpucu Ver")
+private fun PrivacyScreen(context: Context) {
+    val scope = rememberCoroutineScope()
+    var findings by remember { mutableStateOf<List<AppPermissionFinding>?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        findings = withContext(Dispatchers.IO) { scanInstalledApps(context).findings }
+        loading = false
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().background(bg).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            ScreenHeading("Gizlilik özeti", "Uygulamaların hangi hassas izinleri talep ettiğini gör.")
         }
-        if (answer.isNotEmpty()) Text(answer, color = Color(0xFFD7DDEF))
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrivacyFact("Telefon numarası, arama ve SMS", "İzin istenmez")
+                    HorizontalDivider(color = Color(0xFF29382F))
+                    PrivacyFact("Rehber ve erişilebilirlik", "İzin istenmez")
+                    HorizontalDivider(color = Color(0xFF29382F))
+                    PrivacyFact("İnternet bağlantısı", "Uygulama verisi gönderilmez")
+                    HorizontalDivider(color = Color(0xFF29382F))
+                    PrivacyFact("PIN", "Tuzlu özet olarak cihazda saklanır")
+                }
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Hassas izin isteyen uygulamalar", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    scope.launch {
+                        loading = true
+                        findings = withContext(Dispatchers.IO) { scanInstalledApps(context).findings }
+                        loading = false
+                    }
+                }) { Text("Yenile", color = cyan) }
+            }
+        }
+        if (loading) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = cyan) }
+        } else {
+            val list = findings.orEmpty()
+            if (list.isEmpty()) {
+                item { DisclaimerCard("Görünür uygulamalarda incelenen hassas izinleri isteyen uygulama bulunmadı.") }
+            } else {
+                items(list, key = { it.packageName }) { finding -> PermissionFindingCard(finding) }
+            }
+        }
+        item { DisclaimerCard("İzin istemek, uygulamanın bu izni kullandığını veya kötü amaçlı olduğunu kanıtlamaz. İzinleri Android Ayarları'ndan yönetebilirsin.") }
+        item {
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(Uri.parse("package:${context.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            ) {
+                Icon(Icons.Default.Settings, null)
+                Spacer(Modifier.width(8.dp))
+                Text("ShieldFive izinlerini aç")
+            }
+        }
     }
 }
 
-private fun gameHint(question: String): String {
-    val text = question.lowercase(Locale.ROOT)
-    return when {
-        text.contains("tahmin") || text.contains("sayı") || text.contains("sayi") ->
-            "Önce ortadaki sayıyı dene; sonuca göre aralığı daralt."
-        text.contains("bulmaca") || text.contains("puzzle") || text.contains("eşleştir") ->
-            "Önce hedefi ve ipuçlarını incele. Her hamlede tek değişkeni değiştir."
-        text.contains("platform") || text.contains("zıpla") || text.contains("zipla") ->
-            "Engelin mesafesini gözle ve zıplama tuşuna biraz erken bas."
-        text.contains("boss") || text.contains("patron") || text.contains("düşman") ->
-            "Rakibin hareket düzenini izle; saldırıdan sonra oluşan kısa boşlukta hamle yap."
-        text.contains("görev") || text.contains("gorev") || text.contains("bölüm") ->
-            "Görev hedefini ve ekrandaki ipuçlarını kontrol et; bölüm adını da yazabilirsin."
-        else ->
-            "Bu çevrimdışı yardımcı her oyunu bilemez. Oyunun adını ve takıldığın bölümü yaz."
+@Composable
+private fun ScreenHeading(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = muted, fontSize = 14.sp)
     }
+}
+
+@Composable
+private fun PermissionFindingCard(finding: AppPermissionFinding) {
+    val context = LocalContext.current
+    Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(finding.name, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(finding.permissions.joinToString(" · "), color = cyan, fontSize = 13.sp)
+            Text(finding.packageName, color = muted, fontSize = 11.sp)
+            TextButton(
+                onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(Uri.parse("package:${finding.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            ) {
+                Icon(Icons.Default.Tune, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Uygulama izinlerini yönet")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyFact(title: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Color(0xFFD8E5DC), fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(value, color = cyan, fontSize = 12.sp, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun DisclaimerCard(text: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF20291F)), shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
+            Icon(Icons.Default.Info, null, tint = Color(0xFFFFC46B), modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text, color = Color(0xFFD8E5DC), fontSize = 12.sp)
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun scanInstalledApps(context: Context): PermissionScan {
+    val pm = context.packageManager
+    val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        .filter { app ->
+            (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 &&
+                app.packageName != context.packageName
+        }
+    val findings = mutableListOf<AppPermissionFinding>()
+    apps.forEach { app ->
+        val requested = try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(
+                    app.packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())
+                )
+            } else {
+                pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+            }
+            info.requestedPermissions.orEmpty().toSet()
+        } catch (_: PackageManager.NameNotFoundException) {
+            emptySet()
+        }
+        val matched = sensitivePermissions.filterKeys { it in requested }.values.toList()
+        if (matched.isNotEmpty()) {
+            findings += AppPermissionFinding(
+                name = app.loadLabel(pm).toString(),
+                packageName = app.packageName,
+                permissions = matched
+            )
+        }
+    }
+    return PermissionScan(visibleApps = apps.size, findings = findings.sortedBy { it.name.lowercase() })
 }
 
 @Composable
@@ -443,7 +561,7 @@ private fun SettingsScreen(
                 Column(Modifier.padding(18.dp)) {
                     Text("Hakkında", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("ShieldFive 1.4.0", color = cyan)
+                    Text("ShieldFive 1.5.0", color = cyan)
                     Text(
                         "PIN yalnızca ShieldFive'ı korur; diğer uygulamaları kilitlemez. Telefon numarası, arama, SMS veya rehber izni istemez.",
                         color = Color(0xFFAEB6CA),
@@ -455,6 +573,19 @@ private fun SettingsScreen(
                         color = Color(0xFFAEB6CA),
                         fontSize = 13.sp
                     )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_SECURITY_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Default.Security, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Android güvenlik ayarları")
+                    }
                 }
             }
         }

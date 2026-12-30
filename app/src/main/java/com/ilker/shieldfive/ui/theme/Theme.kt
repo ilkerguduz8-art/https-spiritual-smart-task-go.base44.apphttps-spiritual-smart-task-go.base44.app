@@ -6,10 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF58E7D7),
-    secondary = Color(0xFF8F7AF6),
-    background = Color(0xFF0B1020),
-    surface = Color(0xFF151B2E)
+    primary = Color(0xFF9DEB55),
+    secondary = Color(0xFF49C99A),
+    background = Color(0xFF09120F),
+    surface = Color(0xFF14201B)
 )
 
 @Composable
