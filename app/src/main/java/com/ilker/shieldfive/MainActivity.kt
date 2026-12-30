@@ -1,0 +1,442 @@
+package com.ilker.shieldfive
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ilker.shieldfive.ui.theme.ShieldFiveTheme
+
+private val bg = Color(0xFF0B1020)
+private val surface = Color(0xFF151B2E)
+private val cyan = Color(0xFF58E7D7)
+private val purple = Color(0xFF8F7AF6)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            ShieldFiveTheme {
+                AppRoot(applicationContext)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRoot(context: Context) {
+    val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
+    var pin by remember { mutableStateOf(prefs.getString("pin", "") ?: "") }
+    var unlocked by remember { mutableStateOf(pin.isEmpty()) }
+
+    if (!unlocked) {
+        PinScreen(
+            title = "ShieldFive Kilidi",
+            buttonText = "Kilidi Aç",
+            onSubmit = { entered ->
+                if (entered == pin) {
+                    unlocked = true
+                    true
+                } else {
+                    false
+                }
+            }
+        )
+        return
+    }
+
+    var selected by remember { mutableStateOf(0) }
+    Scaffold(
+        containerColor = bg,
+        bottomBar = {
+            NavigationBar(containerColor = surface) {
+                listOf(
+                    NavItem("Ana Sayfa", Icons.Default.Dashboard),
+                    NavItem("Tara", Icons.Default.Security),
+                    NavItem("Uygulamalar", Icons.Default.Apps),
+                    NavItem("Oyun", Icons.Default.SportsEsports),
+                    NavItem("Ayarlar", Icons.Default.Settings)
+                ).forEachIndexed { index, item ->
+                    NavigationBarItem(
+                        selected = selected == index,
+                        onClick = { selected = index },
+                        icon = { Icon(item.icon, null) },
+                        label = { Text(item.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = cyan,
+                            selectedTextColor = cyan,
+                            indicatorColor = Color(0xFF223B45),
+                            unselectedIconColor = Color(0xFF8992A8)
+                        )
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            when (selected) {
+                0 -> Dashboard(context)
+                1 -> ScanScreen(context)
+                2 -> AppLockScreen(context)
+                3 -> GameScreen()
+                    4 -> SettingsScreen(context, prefs) { pin = it }
+            }
+        }
+    }
+}
+
+private data class NavItem(val label: String, val icon: ImageVector)
+
+@Composable
+private fun Dashboard(context: Context) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(bg).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Text("ShieldFive", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Cihazını koru, riskleri fark et.", color = Color(0xFFAEB6CA))
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Shield, null, tint = cyan, modifier = Modifier.size(62.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Güvenlik özeti", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Kuruluma göre hızlı kontrol", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Text("Araçlar", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ToolCard("Güvenlik Taraması", Icons.Default.Radar, cyan, Modifier.weight(1f))
+                ToolCard("Uygulama Kilidi", Icons.Default.Lock, purple, Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Info, null, tint = cyan)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Tam virüs taraması için Play Protect kullanalım.",
+                        color = Color(0xFFC8D0E2),
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                    }) { Text("Kontrol", color = cyan) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolCard(title: String, icon: ImageVector, color: Color, modifier: Modifier) {
+    Card(modifier.height(130.dp), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(34.dp))
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ScanScreen(context: Context) {
+    var scanning by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    var findings by remember { mutableStateOf("") }
+
+    LazyColumn(Modifier.fillMaxSize().background(bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            Text("Güvenlik Taraması", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Kurulu uygulamalar ve riskli izinler", color = Color(0xFFAEB6CA))
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        if (done) Icons.Default.VerifiedUser else Icons.Default.Radar,
+                        null,
+                        tint = if (done) cyan else purple,
+                        modifier = Modifier.size(90.dp)
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        if (scanning) "Uygulamalar inceleniyor..." else if (done) "Tarama tamamlandı" else "Henüz tarama yapılmadı",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        enabled = !scanning,
+                        onClick = {
+                            scanning = true
+                            val result = scanInstalledApps(context)
+                            findings = result
+                            scanning = false
+                            done = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
+                    ) {
+                        Text("Şimdi Tara")
+                    }
+                }
+            }
+        }
+        if (done) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A)), shape = RoundedCornerShape(18.dp)) {
+                Text(findings, Modifier.padding(18.dp), color = Color(0xFFD7DDEF))
+            }
+        }
+    }
+}
+
+private fun scanInstalledApps(context: Context): String {
+    val pm = context.packageManager
+    val apps = pm.getInstalledApplications(0)
+    var suspicious = 0
+    val risky = mutableListOf<String>()
+    val riskyPermissions = setOf(
+        android.Manifest.permission.READ_SMS,
+        android.Manifest.permission.RECORD_AUDIO,
+        android.Manifest.permission.CAMERA,
+        android.Manifest.permission.ACCESS_FINE_LOCATION
+    )
+    apps.forEach { app ->
+        if (app.flags and ApplicationInfo.FLAG_SYSTEM != 0) return@forEach
+        val requested = try {
+            pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions?.toSet().orEmpty()
+        } catch (_: Exception) { emptySet() }
+        val matched = requested.intersect(riskyPermissions)
+        if (matched.size >= 2) {
+            suspicious++
+            risky.add(app.loadLabel(pm).toString())
+        }
+    }
+    return if (suspicious == 0)
+        "Kontrol edilen kullanıcı uygulamalarında belirgin yüksek riskli izin kümesi bulunmadı."
+    else
+        "${suspicious} uygulamada birden fazla hassas izin bulundu:\n• " + risky.joinToString("\n• ")
+}
+
+@Composable
+private fun AppLockScreen(context: Context) {
+    val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
+    var lockedPackages by remember {
+        mutableStateOf(prefs.getStringSet("locked_packages", emptySet())?.toSet().orEmpty())
+    }
+    val apps = remember {
+        val pm = context.packageManager
+        pm.getInstalledApplications(0)
+            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+            .filter { it.packageName != context.packageName }
+            .sortedBy { it.loadLabel(pm).toString().lowercase() }
+    }
+    LazyColumn(Modifier.fillMaxSize().background(bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("Uygulama Kilidi", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Kilitlemek istediğin uygulamaları seç.", color = Color(0xFFAEB6CA))
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A))) {
+                Text(
+                    "Not: Android, normal uygulamanın başka uygulamaları kalıcı olarak kilitlemesini kısıtlar. Bu seçim bir yapılandırma kaydıdır.",
+                    Modifier.padding(14.dp),
+                    color = Color(0xFFD7DDEF),
+                    fontSize = 13.sp
+                )
+            }
+        }
+        items(apps) { app ->
+            val checked = app.packageName in lockedPackages
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text(app.loadLabel(context.packageManager).toString(), color = Color.White)
+                        Text(app.packageName, color = Color(0xFF8992A8), fontSize = 11.sp)
+                    }
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { value ->
+                            val next = if (value) lockedPackages + app.packageName else lockedPackages - app.packageName
+                            lockedPackages = next
+                            prefs.edit().putStringSet("locked_packages", next).apply()
+                        },
+                        colors = CheckboxDefaults.colors(checkedColor = cyan, uncheckedColor = Color(0xFF8992A8))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameScreen() {
+    var target by remember { mutableStateOf((100..999).random()) }
+    var guess by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var score by remember { mutableStateOf(0) }
+
+    Column(
+        Modifier.fillMaxSize().background(bg).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text("5 Haneli Mini Oyun", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Üç haneli sayıyı tahmin et", color = Color(0xFFAEB6CA))
+                Spacer(Modifier.height(12.dp))
+                Text(target.toString(), color = cyan, fontSize = 42.sp, fontWeight = FontWeight.Black)
+                Text("Hatırla, sonra tahminini yaz", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+            }
+        }
+        OutlinedTextField(
+            value = guess,
+            onValueChange = { guess = it.filter(Char::isDigit).take(3) },
+            label = { Text("Tahmin") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = {
+                if (guess == target.toString()) {
+                    score++
+                    result = "Doğru! Puan: $score"
+                    target = (100..999).random()
+                    guess = ""
+                } else {
+                    result = "Yanlış. Doğru sayı: $target"
+                    target = (100..999).random()
+                    guess = ""
+                }
+            },
+            enabled = guess.length == 3,
+            colors = ButtonDefaults.buttonColors(containerColor = purple)
+        ) { Text("Kontrol Et") }
+        if (result.isNotEmpty()) Text(result, color = Color.White, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun SettingsScreen(context: Context, prefs: SharedPreferences, onPinChanged: (String) -> Unit) {
+    var pin by remember { mutableStateOf(prefs.getString("pin", "") ?: "") }
+    LazyColumn(Modifier.fillMaxSize().background(bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { Text("Ayarlar", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("5 haneli PIN", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    PinScreen(
+                        title = if (pin.isEmpty()) "Yeni PIN oluştur" else "PIN değiştir",
+                        buttonText = "Kaydet",
+                        compact = true,
+                        onSubmit = { value ->
+                            prefs.edit().putString("pin", value).apply()
+                            pin = value
+                            onPinChanged(value)
+                            true
+                        }
+                    )
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("Hakkında", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text("ShieldFive 1.0", color = cyan)
+                    Text(
+                        "Cihaz güvenliği için yerel kontroller sunar. Gerçek zamanlı virüs koruması Google Play Protect tarafından sağlanır.",
+                        color = Color(0xFFAEB6CA),
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinScreen(
+    title: String,
+    buttonText: String,
+    compact: Boolean = false,
+    onSubmit: (String) -> Boolean
+) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    val rootModifier = if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize().background(bg).padding(24.dp)
+    Column(
+        modifier = rootModifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center
+    ) {
+        if (!compact) {
+            Box(Modifier.size(82.dp).background(surface, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Lock, null, tint = cyan, modifier = Modifier.size(42.dp))
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = pin,
+            onValueChange = {
+                pin = it.filter(Char::isDigit).take(5)
+                error = false
+            },
+            label = { Text("5 haneli PIN") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            isError = error,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (error) Text("PIN doğru değil.", color = Color(0xFFFF8383))
+        Spacer(Modifier.height(12.dp))
+        Button(
+            enabled = pin.length == 5,
+            onClick = {
+                error = !onSubmit(pin)
+                if (!error) pin = ""
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
+        ) { Text(buttonText) }
+    }
+}
