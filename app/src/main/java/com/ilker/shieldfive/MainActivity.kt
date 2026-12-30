@@ -30,11 +30,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ilker.shieldfive.ui.theme.ShieldFiveTheme
+import java.security.MessageDigest
+import java.util.Locale
 
 private val bg = Color(0xFF0B1020)
 private val surface = Color(0xFF151B2E)
 private val cyan = Color(0xFF58E7D7)
 private val purple = Color(0xFF8F7AF6)
+
+private fun pinHash(value: String): String {
+    val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    return bytes.joinToString("") { "%02x".format(it) }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,15 +57,46 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(context: Context) {
     val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
-    var pin by remember { mutableStateOf(prefs.getString("pin", "") ?: "") }
-    var unlocked by remember { mutableStateOf(pin.isEmpty()) }
+    val legacyPin = remember { prefs.getString("pin", null) }
+    var pinHashValue by remember {
+        mutableStateOf(
+            prefs.getString("pin_hash", null)
+                ?: legacyPin?.let(::pinHash).orEmpty()
+        )
+    }
+    LaunchedEffect(pinHashValue) {
+        if (pinHashValue.isNotEmpty() && prefs.getString("pin_hash", null) == null) {
+            prefs.edit().putString("pin_hash", pinHashValue).remove("pin").apply()
+        }
+    }
+    var unlocked by remember { mutableStateOf(false) }
+    var gameUnlocked by remember { mutableStateOf(false) }
+
+    if (pinHashValue.isEmpty()) {
+        PinScreen(
+            title = "İlk kurulum",
+            buttonText = "PIN Oluştur",
+            confirmPin = true,
+            onSubmit = { entered, confirmation ->
+                if (entered != confirmation) {
+                    false
+                } else {
+                    pinHashValue = pinHash(entered)
+                    prefs.edit().putString("pin_hash", pinHashValue).apply()
+                    unlocked = true
+                    true
+                }
+            }
+        )
+        return
+    }
 
     if (!unlocked) {
         PinScreen(
             title = "ShieldFive Kilidi",
             buttonText = "Kilidi Aç",
-            onSubmit = { entered ->
-                if (entered == pin) {
+            onSubmit = { entered, _ ->
+                if (pinHash(entered) == pinHashValue) {
                     unlocked = true
                     true
                 } else {
@@ -83,7 +121,10 @@ private fun AppRoot(context: Context) {
                 ).forEachIndexed { index, item ->
                     NavigationBarItem(
                         selected = selected == index,
-                        onClick = { selected = index },
+                        onClick = {
+                            selected = index
+                            if (index == 3) gameUnlocked = false
+                        },
                         icon = { Icon(item.icon, null) },
                         label = { Text(item.label) },
                         colors = NavigationBarItemDefaults.colors(
@@ -102,8 +143,20 @@ private fun AppRoot(context: Context) {
                 0 -> Dashboard(context)
                 1 -> ScanScreen(context)
                 2 -> AppLockScreen(context)
-                3 -> GameScreen()
-                    4 -> SettingsScreen(context, prefs) { pin = it }
+                3 -> if (gameUnlocked) {
+                    GameScreen()
+                } else {
+                    PinScreen(
+                        title = "Oyun Kilidi",
+                        buttonText = "Oyunu Aç",
+                        onSubmit = { entered, _ ->
+                            val matches = pinHash(entered) == pinHashValue
+                            if (matches) gameUnlocked = true
+                            matches
+                        }
+                    )
+                }
+                4 -> SettingsScreen(context, prefs, pinHashValue) { pinHashValue = it }
             }
         }
     }
@@ -313,7 +366,7 @@ private fun GameScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("5 Haneli Mini Oyun", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Sayı Tahmin Oyunu", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Üç haneli sayıyı tahmin et", color = Color(0xFFAEB6CA))
@@ -347,12 +400,56 @@ private fun GameScreen() {
             colors = ButtonDefaults.buttonColors(containerColor = purple)
         ) { Text("Kontrol Et") }
         if (result.isNotEmpty()) Text(result, color = Color.White, textAlign = TextAlign.Center)
+        GameHelper()
     }
 }
 
 @Composable
-private fun SettingsScreen(context: Context, prefs: SharedPreferences, onPinChanged: (String) -> Unit) {
-    var pin by remember { mutableStateOf(prefs.getString("pin", "") ?: "") }
+private fun GameHelper() {
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Akıllı Oyun Yardımcısı", color = Color.White, fontWeight = FontWeight.Bold)
+        Text("İnternet kullanmadan temel oyun ipuçları verir.", color = Color(0xFFAEB6CA), fontSize = 13.sp)
+        OutlinedTextField(
+            value = question,
+            onValueChange = { question = it },
+            label = { Text("Oyunu veya takıldığın bölümü yaz") },
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(onClick = { answer = gameHint(question) }, colors = ButtonDefaults.buttonColors(containerColor = purple)) {
+            Text("İpucu Ver")
+        }
+        if (answer.isNotEmpty()) Text(answer, color = Color(0xFFD7DDEF))
+    }
+}
+
+private fun gameHint(question: String): String {
+    val text = question.lowercase(Locale.ROOT)
+    return when {
+        text.contains("tahmin") || text.contains("sayı") || text.contains("sayi") ->
+            "Önce ortadaki sayıyı dene; sonuca göre aralığı daralt."
+        text.contains("bulmaca") || text.contains("puzzle") || text.contains("eşleştir") ->
+            "Önce hedefi ve ipuçlarını incele. Her hamlede tek değişkeni değiştir."
+        text.contains("platform") || text.contains("zıpla") || text.contains("zipla") ->
+            "Engelin mesafesini gözle ve zıplama tuşuna biraz erken bas."
+        text.contains("boss") || text.contains("patron") || text.contains("düşman") ->
+            "Rakibin hareket düzenini izle; saldırıdan sonra oluşan kısa boşlukta hamle yap."
+        text.contains("görev") || text.contains("gorev") || text.contains("bölüm") ->
+            "Görev hedefini ve ekrandaki ipuçlarını kontrol et; bölüm adını da yazabilirsin."
+        else ->
+            "Bu çevrimdışı yardımcı her oyunu bilemez. Oyunun adını ve takıldığın bölümü yaz."
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    context: Context,
+    prefs: SharedPreferences,
+    pinHashValue: String,
+    onPinChanged: (String) -> Unit
+) {
     LazyColumn(Modifier.fillMaxSize().background(bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Text("Ayarlar", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
         item {
@@ -361,14 +458,19 @@ private fun SettingsScreen(context: Context, prefs: SharedPreferences, onPinChan
                     Text("5 haneli PIN", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
                     PinScreen(
-                        title = if (pin.isEmpty()) "Yeni PIN oluştur" else "PIN değiştir",
+                        title = if (pinHashValue.isEmpty()) "Yeni PIN oluştur" else "PIN değiştir",
                         buttonText = "Kaydet",
                         compact = true,
-                        onSubmit = { value ->
-                            prefs.edit().putString("pin", value).apply()
-                            pin = value
-                            onPinChanged(value)
-                            true
+                        confirmPin = true,
+                        onSubmit = { value, confirmation ->
+                            if (value != confirmation) {
+                                false
+                            } else {
+                                val hash = pinHash(value)
+                                prefs.edit().putString("pin_hash", hash).remove("pin").apply()
+                                onPinChanged(hash)
+                                true
+                            }
                         }
                     )
                 }
@@ -396,9 +498,11 @@ private fun PinScreen(
     title: String,
     buttonText: String,
     compact: Boolean = false,
-    onSubmit: (String) -> Boolean
+    confirmPin: Boolean = false,
+    onSubmit: (String, String) -> Boolean
 ) {
     var pin by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     val rootModifier = if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize().background(bg).padding(24.dp)
     Column(
@@ -427,13 +531,33 @@ private fun PinScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        if (error) Text("PIN doğru değil.", color = Color(0xFFFF8383))
+        if (confirmPin) {
+            OutlinedTextField(
+                value = confirmation,
+                onValueChange = {
+                    confirmation = it.filter(Char::isDigit).take(5)
+                    error = false
+                },
+                label = { Text("PIN'i tekrar gir") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (error) Text(
+            if (confirmPin) "PIN'ler eşleşmedi veya PIN doğru değil. Tekrar dene." else "PIN doğru değil. Tekrar dene.",
+            color = Color(0xFFFF8383)
+        )
         Spacer(Modifier.height(12.dp))
         Button(
-            enabled = pin.length == 5,
+            enabled = pin.length == 5 && (!confirmPin || confirmation.length == 5),
             onClick = {
-                error = !onSubmit(pin)
-                if (!error) pin = ""
+                error = !onSubmit(pin, confirmation)
+                if (!error) {
+                    pin = ""
+                    confirmation = ""
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
