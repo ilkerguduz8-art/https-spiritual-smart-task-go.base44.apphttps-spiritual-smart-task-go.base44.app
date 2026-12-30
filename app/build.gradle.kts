@@ -6,19 +6,44 @@ plugins {
 
 android {
     namespace = "com.ilker.shieldfive"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.ilker.shieldfive"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "1.3.0"
+    }
+
+    val uploadStoreFile = providers.environmentVariable("SHIELDFIVE_UPLOAD_KEYSTORE").orNull
+    val uploadStorePassword = providers.environmentVariable("SHIELDFIVE_UPLOAD_STORE_PASSWORD").orNull
+    val uploadKeyAlias = providers.environmentVariable("SHIELDFIVE_UPLOAD_KEY_ALIAS").orNull
+    val uploadKeyPassword = providers.environmentVariable("SHIELDFIVE_UPLOAD_KEY_PASSWORD").orNull
+    val hasUploadKey = listOf(
+        uploadStoreFile,
+        uploadStorePassword,
+        uploadKeyAlias,
+        uploadKeyPassword
+    ).all { !it.isNullOrBlank() }
+
+    signingConfigs {
+        create("playUpload") {
+            if (hasUploadKey) {
+                storeFile = file(uploadStoreFile!!)
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasUploadKey) {
+                signingConfig = signingConfigs.getByName("playUpload")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
