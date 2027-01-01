@@ -1,18 +1,22 @@
 # https-spiritual-smart-task-go.base44.apphttps-spiritual-smart-task-go.base44.app
 # ShieldFive
 
-Android için gizli 5 haneli PIN, yerel izin kontrolü ve çevrimdışı asistan içeren Compose uygulaması.
+Android için 5 haneli PIN, AI Guard X demo sohbeti, çevrimdışı dosya özeti, izin özeti ve araba oyunu içeren Compose uygulaması.
 
 ## Özellikler
 
 - 5 haneli PIN oluşturma, değiştirme ve uygulama kilitleme
 - PIN alanları maskelenir; ilk kurulumda PIN iki kez doğrulanır
-- Uygulama ve asistan ekranı PIN ister; iki yanlış girişten sonra bir dakika bekletir
-- PIN yalnızca ShieldFive'ı korur; diğer uygulamaları kilitlemez
+- ShieldFive ekranları için PIN; iki yanlış girişten sonra bir dakika bekletir
+- ShieldFive başka uygulamaları izlemez veya kilitlemez
 - Telefon numarası, arama, SMS, rehber veya internet izni istemez
 - Başlatıcıda görünen uygulamaların hassas izinlerini kontrol eden yerel tarama
-- Üç haneli sayı oyunu ve internet kullanmayan temel oyun ipucu yardımcısı
-- Google Play Protect ve Android Güvenlik ayarlarına bağlantı
+- Hassas izin isteyen uygulamaların adlarını ve izinlerini gösterir
+- Uygulama izinlerini veya Android güvenlik ayarlarını açmak için kısayollar
+- Sınırlı, hazır yanıtlar veren çevrimdışı yardım (ChatGPT veya genel amaçlı yapay zekâ değildir)
+- Seçilen dosyanın adını, boyutunu ve cihazda hesaplanan SHA-256 özetini gösterir
+- Cihazda çalışan basit araba oyunu
+- Koyu yeşil, modern güvenlik paneli
 
 ## Android Studio
 
@@ -20,7 +24,7 @@ Android için gizli 5 haneli PIN, yerel izin kontrolü ve çevrimdışı asistan
 2. Gradle senkronizasyonu tamamlanınca uygulamayı çalıştırın.
 3. Minimum Android sürümü 8.0 (API 26)'dır; Android 16 (API 36) hedeflenir.
 
-> Oyun yardımcısı sınırlı, çevrimdışı ipuçları verir; gerçek bir çevrimiçi yapay zekâ değildir. Tarama uygulama izinlerine bakar; özel dosyaları inceleyemez ve antivirüs değildir.
+> İzin denetimi ve dosya özeti antivirüs taraması değildir; dosya özeti zararlı yazılım tespit etmez. Seçilen dosya SHA-256 hesaplamak için cihazda okunur, ShieldFive tarafından saklanmaz veya sunucuya gönderilmez. ShieldFive başka uygulamaları kilitlemez veya izlemez.
 
 ## Google Play hazırlığı
 

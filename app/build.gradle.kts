@@ -12,8 +12,8 @@ android {
         applicationId = "com.ilker.shieldfive"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 9
+        versionName = "1.7.0"
     }
 
     val uploadStoreFile = providers.environmentVariable("SHIELDFIVE_UPLOAD_KEYSTORE").orNull

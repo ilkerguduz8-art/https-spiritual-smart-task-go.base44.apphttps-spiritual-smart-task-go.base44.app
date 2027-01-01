@@ -20,8 +20,8 @@ Göndermeden önce Play Console'un güncel koşullarını kontrol et ve formlar�
 - `PRIVACY_POLICY.md` dosyasını herkese açık, kalıcı bir HTTPS adresinde yayımla ve adresini Play Console'a gir.
 - Uygulama Android 16 / API 36'yı hedefler; yeni Play Console gereksinimlerini gönderim gününde yeniden kontrol et.
 - Paket görünürlüğü ve uygulama erişimi beyanlarını kontrol et. Uygulama `QUERY_ALL_PACKAGES` yerine başlatıcı uygulamalarını sorgular.
-- Uygulama başka uygulamaları izlemez veya kilitlemez; Erişilebilirlik API'si kullanmaz.
+- Uygulama başka uygulamaları izlemez veya kilitlemez; Erişilebilirlik hizmeti veya ekranı okuma API'si kullanmaz.
 - Data safety, içerik derecelendirmesi, hedef kitle, uygulama erişimi ve mağaza sayfası formlarını güncel politikalara göre tamamla.
 - Daha geniş yayından önce imzalı paketi Play'in dahili test kanalında tabletinde kurup dene.
 
-Yerel izin denetleyicisi zararlı yazılım tarayıcısı değildir; çevrimdışı asistan da üretken yapay zekâ hizmeti değildir. Mağaza sayfasında özellikleri olduğundan güçlü gösterme.
+Yerel izin denetleyicisi ve SHA-256 dosya özeti zararlı yazılım tarayıcısı değildir. Çevrimdışı demo sohbet genel amaçlı AI değildir. Mağaza sayfasında özellikleri olduğundan güçlü gösterme.
