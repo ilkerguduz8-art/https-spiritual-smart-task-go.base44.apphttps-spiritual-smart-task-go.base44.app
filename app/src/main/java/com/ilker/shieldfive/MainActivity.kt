@@ -8,9 +8,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,9 +40,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ilker.shieldfive.ui.theme.ShieldFiveTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import kotlin.random.Random
 
 private val bg = Color(0xFF09120F)
@@ -67,6 +72,12 @@ private data class AppPermissionFinding(
 private data class PermissionScan(
     val visibleApps: Int,
     val findings: List<AppPermissionFinding>
+)
+
+private data class FileSummary(
+    val name: String,
+    val sizeBytes: Long?,
+    val sha256: String
 )
 
 class MainActivity : ComponentActivity() {
@@ -498,6 +509,7 @@ private fun ToolsScreen(context: Context) {
     when (selectedTool) {
         "helper" -> OfflineHelperScreen { selectedTool = "menu" }
         "car" -> CarGameScreen { selectedTool = "menu" }
+        "file" -> FileSummaryScreen(context) { selectedTool = "menu" }
         else -> LazyColumn(
             Modifier.fillMaxSize().background(bg).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -505,7 +517,14 @@ private fun ToolsScreen(context: Context) {
             item { ScreenHeading("Araçlar", "Cihazında çalışan ek özellikler.") }
             item {
                 ToolEntry(
-                    "Çevrimdışı yardım",
+                    "Dosya özeti",
+                    "Seçtiğin dosyanın adını, boyutunu ve SHA-256 özetini göster.",
+                    Icons.Default.InsertDriveFile
+                ) { selectedTool = "file" }
+            }
+            item {
+                ToolEntry(
+                    "AI Guard X · çevrimdışı demo sohbet",
                     "Sınırlı, hazır güvenlik ve uygulama yanıtları.",
                     Icons.Default.Chat
                 ) { selectedTool = "helper" }
@@ -539,6 +558,137 @@ private fun ToolEntry(title: String, description: String, icon: ImageVector, onC
                 Text(description, color = muted, fontSize = 13.sp)
             }
             Icon(Icons.Default.ChevronRight, null, tint = muted)
+        }
+    }
+}
+
+private fun summarizeSelectedFile(context: Context, uri: Uri): FileSummary {
+    var fileName = "Seçilen dosya"
+    var sizeBytes: Long? = null
+    context.contentResolver.query(
+        uri,
+        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (nameColumn >= 0) fileName = cursor.getString(nameColumn) ?: fileName
+
+            val sizeColumn = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) {
+                sizeBytes = cursor.getLong(sizeColumn).takeIf { it >= 0L }
+            }
+        }
+    }
+
+    val digest = MessageDigest.getInstance("SHA-256")
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IllegalStateException("Dosya sağlayıcısı dosyayı açamadı.")
+    input.use { stream ->
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    val sha256 = digest.digest().joinToString("") { byte ->
+        "%02x".format(byte.toInt() and 0xff)
+    }
+    return FileSummary(fileName, sizeBytes, sha256)
+}
+
+@Composable
+private fun FileSummaryScreen(context: Context, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var summary by remember { mutableStateOf<FileSummary?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val documentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                error = null
+                summary = null
+                try {
+                    summary = withContext(Dispatchers.IO) {
+                        summarizeSelectedFile(context, uri)
+                    }
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    error = "Dosya okunamadı: ${exception.localizedMessage ?: "dosya sağlayıcısı hata verdi."}"
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().background(bg).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            TextButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, null, tint = cyan)
+                Spacer(Modifier.width(6.dp))
+                Text("Araçlara dön", color = cyan)
+            }
+            ScreenHeading("Dosya özeti", "Dosyanı seç; temel bilgileri cihazında hesaplayalım.")
+        }
+        item {
+            DisclaimerCard(
+                "Bu araç virüs taraması yapmaz ve zararlı dosya tespit etmez. Dosya içeriği yalnızca SHA-256 hesaplamak için cihazda okunur; ShieldFive dosyayı kaydetmez veya sunucuya göndermez."
+            )
+        }
+        item {
+            Button(
+                enabled = !loading,
+                onClick = { documentPicker.launch(arrayOf("*/*")) },
+                colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
+            ) {
+                Icon(Icons.Default.FolderOpen, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (loading) "Özet hesaplanıyor…" else "Dosya seç")
+            }
+        }
+        if (loading) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = cyan) }
+        }
+        error?.let { message ->
+            item { DisclaimerCard(message) }
+        }
+        summary?.let { result ->
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = surface),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Dosya adı", color = muted, fontSize = 12.sp)
+                        Text(result.name, color = Color.White, fontWeight = FontWeight.Bold)
+                        HorizontalDivider(color = Color(0xFF29382F))
+                        Text("Boyut", color = muted, fontSize = 12.sp)
+                        Text(
+                            result.sizeBytes?.let { "$it bayt" }
+                                ?: "Dosya sağlayıcısı boyut bilgisi vermedi",
+                            color = Color.White
+                        )
+                        HorizontalDivider(color = Color(0xFF29382F))
+                        Text("SHA-256", color = muted, fontSize = 12.sp)
+                        Text(result.sha256, color = cyan, fontSize = 12.sp)
+                    }
+                }
+            }
         }
     }
 }
@@ -760,7 +910,7 @@ private fun SettingsScreen(
                 Column(Modifier.padding(18.dp)) {
                     Text("Hakkında", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("ShieldFive 1.6.1", color = cyan)
+                    Text("ShieldFive 1.7.0", color = cyan)
                     Text(
                         "PIN yalnızca ShieldFive ekranlarını korur. Telefon numarası, arama, SMS veya rehber izni istemez.",
                         color = Color(0xFFAEB6CA),
@@ -769,6 +919,12 @@ private fun SettingsScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "İzin denetimi başlatıcı uygulamalarının bildirdiği hassas izinlere bakar; virüs taraması değildir.",
+                        color = Color(0xFFAEB6CA),
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Dosya özeti yalnızca seçtiğin dosyanın adını, boyutunu ve SHA-256 değerini gösterir; zararlı yazılım tespit etmez.",
                         color = Color(0xFFAEB6CA),
                         fontSize = 13.sp
                     )

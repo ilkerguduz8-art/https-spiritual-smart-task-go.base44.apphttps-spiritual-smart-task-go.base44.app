@@ -1,7 +1,7 @@
 # https-spiritual-smart-task-go.base44.apphttps-spiritual-smart-task-go.base44.app
 # ShieldFive
 
-Android için 5 haneli PIN, çevrimdışı yardım, izin özeti ve araba oyunu içeren Compose uygulaması.
+Android için 5 haneli PIN, AI Guard X demo sohbeti, çevrimdışı dosya özeti, izin özeti ve araba oyunu içeren Compose uygulaması.
 
 ## Özellikler
 
@@ -14,6 +14,7 @@ Android için 5 haneli PIN, çevrimdışı yardım, izin özeti ve araba oyunu i
 - Hassas izin isteyen uygulamaların adlarını ve izinlerini gösterir
 - Uygulama izinlerini veya Android güvenlik ayarlarını açmak için kısayollar
 - Sınırlı, hazır yanıtlar veren çevrimdışı yardım (ChatGPT veya genel amaçlı yapay zekâ değildir)
+- Seçilen dosyanın adını, boyutunu ve cihazda hesaplanan SHA-256 özetini gösterir
 - Cihazda çalışan basit araba oyunu
 - Koyu yeşil, modern güvenlik paneli
 
@@ -23,7 +24,7 @@ Android için 5 haneli PIN, çevrimdışı yardım, izin özeti ve araba oyunu i
 2. Gradle senkronizasyonu tamamlanınca uygulamayı çalıştırın.
 3. Minimum Android sürümü 8.0 (API 26)'dır; Android 16 (API 36) hedeflenir.
 
-> İzin denetimi uygulamaların bildirdiği izinleri listeler; özel dosyaları inceleyemez ve antivirüs değildir. ShieldFive başka uygulamaları kilitlemez veya izlemez.
+> İzin denetimi ve dosya özeti antivirüs taraması değildir; dosya özeti zararlı yazılım tespit etmez. Seçilen dosya SHA-256 hesaplamak için cihazda okunur, ShieldFive tarafından saklanmaz veya sunucuya gönderilmez. ShieldFive başka uygulamaları kilitlemez veya izlemez.
 
 ## Google Play hazırlığı
 
