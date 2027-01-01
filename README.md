@@ -1,16 +1,15 @@
 # https-spiritual-smart-task-go.base44.apphttps-spiritual-smart-task-go.base44.app
 # ShieldFive
 
-Android için 5 haneli PIN, isteğe bağlı seçili uygulama kilidi, çevrimdışı yardım ve araba oyunu içeren Compose uygulaması.
+Android için 5 haneli PIN, çevrimdışı yardım, izin özeti ve araba oyunu içeren Compose uygulaması.
 
 ## Özellikler
 
 - 5 haneli PIN oluşturma, değiştirme ve uygulama kilitleme
 - PIN alanları maskelenir; ilk kurulumda PIN iki kez doğrulanır
-- ShieldFive ve kullanıcının seçtiği uygulamalar için PIN; iki yanlış girişten sonra bir dakika bekletir
-- Seçili uygulama kilidi için kullanıcının Android Erişilebilirlik ayarından ayrıca özel erişim vermesi gerekir
+- ShieldFive ekranları için PIN; iki yanlış girişten sonra bir dakika bekletir
+- ShieldFive başka uygulamaları izlemez veya kilitlemez
 - Telefon numarası, arama, SMS, rehber veya internet izni istemez
-- Kilit hizmeti yalnızca seçilen uygulamanın açılma olayını izler; ekran içeriğini veya tuş girişlerini okumaz
 - Başlatıcıda görünen uygulamaların hassas izinlerini kontrol eden yerel tarama
 - Hassas izin isteyen uygulamaların adlarını ve izinlerini gösterir
 - Uygulama izinlerini veya Android güvenlik ayarlarını açmak için kısayollar
@@ -24,7 +23,7 @@ Android için 5 haneli PIN, isteğe bağlı seçili uygulama kilidi, çevrimdı�
 2. Gradle senkronizasyonu tamamlanınca uygulamayı çalıştırın.
 3. Minimum Android sürümü 8.0 (API 26)'dır; Android 16 (API 36) hedeflenir.
 
-> İzin denetimi uygulamaların bildirdiği izinleri listeler; özel dosyaları inceleyemez ve antivirüs değildir. Uygulama kilidi Android özel erişimine bağlıdır; ayarlardan kapatılabilir ve cihazı tam koruma altına almaz.
+> İzin denetimi uygulamaların bildirdiği izinleri listeler; özel dosyaları inceleyemez ve antivirüs değildir. ShieldFive başka uygulamaları kilitlemez veya izlemez.
 
 ## Google Play hazırlığı
 

@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ShieldFive</string>
-    <string name="app_lock_service_description">Yalnızca seçtiğin uygulamaların açılışını algılayıp PIN ekranını göstermek için kullanılır. Ekran içeriğini okumaz.</string>
-    <string name="app_lock_service_label">ShieldFive seçili uygulama kilidi</string>
 </resources>

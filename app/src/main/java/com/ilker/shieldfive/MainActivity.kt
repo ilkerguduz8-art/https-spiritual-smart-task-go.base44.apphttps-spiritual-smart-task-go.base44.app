@@ -3,7 +3,6 @@ package com.ilker.shieldfive
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.Intent
-import android.content.ComponentName
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -241,7 +240,7 @@ private fun Dashboard(context: Context, onNavigate: (Int) -> Unit) {
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Uygulama PIN'i etkin", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("ShieldFive ve seçtiğin uygulamalar için PIN", color = muted, fontSize = 13.sp)
+                        Text("ShieldFive ekranları PIN ile korunur", color = muted, fontSize = 13.sp)
                     }
                 }
             }
@@ -394,8 +393,6 @@ private fun PrivacyScreen(context: Context) {
                     HorizontalDivider(color = Color(0xFF29382F))
                     PrivacyFact("Rehber, arama ve SMS", "İzin istenmez")
                     HorizontalDivider(color = Color(0xFF29382F))
-                    PrivacyFact("Erişilebilirlik kilidi", "İsteğe bağlı özel erişim")
-                    HorizontalDivider(color = Color(0xFF29382F))
                     PrivacyFact("İnternet bağlantısı", "Uygulama verisi gönderilmez")
                     HorizontalDivider(color = Color(0xFF29382F))
                     PrivacyFact("PIN", "Tuzlu özet olarak cihazda saklanır")
@@ -495,32 +492,10 @@ private fun DisclaimerCard(text: String) {
     }
 }
 
-private data class LockableApp(val name: String, val packageName: String)
-
-private fun getLockableApps(context: Context): List<LockableApp> {
-    val pm = context.packageManager
-    return pm.getInstalledApplications(PackageManager.GET_META_DATA)
-        .filter { app ->
-            (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 &&
-                app.packageName != context.packageName
-        }
-        .map { LockableApp(pm.getApplicationLabel(it).toString(), it.packageName) }
-        .sortedBy { it.name.lowercase() }
-}
-
-private fun isAppLockServiceEnabled(context: Context): Boolean {
-    val expected = ComponentName(context, AppLockAccessibilityService::class.java)
-    return Settings.Secure.getString(
-        context.contentResolver,
-        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-    ).orEmpty().split(':').any { ComponentName.unflattenFromString(it) == expected }
-}
-
 @Composable
 private fun ToolsScreen(context: Context) {
     var selectedTool by remember { mutableStateOf("menu") }
     when (selectedTool) {
-        "lock" -> AppLockSettingsScreen(context) { selectedTool = "menu" }
         "helper" -> OfflineHelperScreen { selectedTool = "menu" }
         "car" -> CarGameScreen { selectedTool = "menu" }
         else -> LazyColumn(
@@ -528,13 +503,6 @@ private fun ToolsScreen(context: Context) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { ScreenHeading("Araçlar", "Cihazında çalışan ek özellikler.") }
-            item {
-                ToolEntry(
-                    "Uygulama kilidi",
-                    "Seçtiğin uygulamaları PIN ekranıyla koru.",
-                    Icons.Default.Lock
-                ) { selectedTool = "lock" }
-            }
             item {
                 ToolEntry(
                     "Çevrimdışı yardım",
@@ -575,136 +543,12 @@ private fun ToolEntry(title: String, description: String, icon: ImageVector, onC
     }
 }
 
-@Composable
-private fun AppLockSettingsScreen(context: Context, onBack: () -> Unit) {
-    val prefs = remember { context.getSharedPreferences("shieldfive", Context.MODE_PRIVATE) }
-    var apps by remember { mutableStateOf<List<LockableApp>>(emptyList()) }
-    var selectedApps by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var serviceEnabled by remember { mutableStateOf(isAppLockServiceEnabled(context)) }
-    var loading by remember { mutableStateOf(true) }
-    var showDisclosure by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) { getLockableApps(context) }
-        selectedApps = prefs.getStringSet("locked_apps", emptySet()).orEmpty().toSet()
-        loading = false
-    }
-
-    LazyColumn(
-        Modifier.fillMaxSize().background(bg).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            TextButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, null, tint = cyan)
-                Spacer(Modifier.width(6.dp))
-                Text("Araçlara dön", color = cyan)
-            }
-            ScreenHeading("Uygulama kilidi", "Kilitlenecek uygulamaları kendin seç.")
-        }
-        item {
-            DisclaimerCard(
-                "Bu özellik Android'in özel Erişilebilirlik erişimini gerektirir. Hizmet yalnızca seçtiğin uygulamanın açıldığını algılar; ekran yazısını veya tuş girişlerini okumaz ve hiçbir veriyi göndermez. Android Ayarları'ndan istediğin zaman kapatabilirsin."
-            )
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (serviceEnabled) "Uygulama kilidi etkin" else "Android erişimi henüz açılmadı",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "Seçilen uygulama sayısı: ${selectedApps.size}",
-                        color = muted,
-                        fontSize = 13.sp
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            enabled = selectedApps.isNotEmpty(),
-                            onClick = { showDisclosure = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = bg)
-                        ) {
-                            Text(if (serviceEnabled) "Erişim ayarlarını aç" else "Kilidi etkinleştir")
-                        }
-                        TextButton(onClick = { serviceEnabled = isAppLockServiceEnabled(context) }) {
-                            Text("Durumu yenile", color = cyan)
-                        }
-                    }
-                }
-            }
-        }
-        if (loading) {
-            item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = cyan) }
-        } else if (apps.isEmpty()) {
-            item { DisclaimerCard("Kilitlenecek uygulama bulunamadı.") }
-        } else {
-            item { Text("Kilitlenecek uygulamaları seç", color = Color.White, fontWeight = FontWeight.Bold) }
-            items(apps, key = { it.packageName }) { app ->
-                val checked = app.packageName in selectedApps
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        selectedApps = if (checked) selectedApps - app.packageName
-                        else selectedApps + app.packageName
-                        prefs.edit().putStringSet("locked_apps", selectedApps.toMutableSet()).apply()
-                    },
-                    colors = CardDefaults.cardColors(containerColor = surface),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(app.name, color = Color.White, fontWeight = FontWeight.Medium)
-                            Text(app.packageName, color = muted, fontSize = 11.sp)
-                        }
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { shouldLock ->
-                                selectedApps = if (shouldLock) selectedApps + app.packageName
-                                else selectedApps - app.packageName
-                                prefs.edit().putStringSet("locked_apps", selectedApps.toMutableSet()).apply()
-                            },
-                            colors = CheckboxDefaults.colors(checkedColor = cyan)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (showDisclosure) {
-        AlertDialog(
-            onDismissRequest = { showDisclosure = false },
-            title = { Text("Özel erişimi aç") },
-            text = {
-                Text(
-                    "ShieldFive yalnızca seçtiğin uygulamaların pencere açılış olaylarını kullanarak PIN ekranını gösterecek. Ekran içeriği okunmaz. Android'in Erişilebilirlik ayarlarında ShieldFive hizmetini sen açmalısın."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDisclosure = false
-                    context.startActivity(
-                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }) { Text("Android ayarlarına git") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDisclosure = false }) { Text("İptal") }
-            }
-        )
-    }
-}
 
 private fun offlineAnswer(question: String): String {
     val text = question.lowercase()
     return when {
         listOf("pin", "şifre", "sifre", "kilit").any(text::contains) ->
-            "PIN'ini kimseyle paylaşma. İki yanlış girişten sonra kısa bir bekleme uygulanır. Uygulama kilidi için Araçlar > Uygulama kilidi bölümünden uygulama seçip Android Erişilebilirlik erişimini kendin aç."
+            "PIN'ini kimseyle paylaşma. İki yanlış girişten sonra kısa bir bekleme uygulanır."
         listOf("izin", "kamera", "konum", "mikrofon", "rehber").any(text::contains) ->
             "Android Ayarları > Uygulamalar > ilgili uygulama > İzinler yolundan izinleri gözden geçir. Bir izin isteği tek başına zararlı yazılım kanıtı değildir."
         listOf("virüs", "virus", "zararlı", "zararli", "güvenlik", "guvenlik").any(text::contains) ->
@@ -916,9 +760,9 @@ private fun SettingsScreen(
                 Column(Modifier.padding(18.dp)) {
                     Text("Hakkında", color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("ShieldFive 1.6.0", color = cyan)
+                    Text("ShieldFive 1.6.1", color = cyan)
                     Text(
-                        "Seçtiğin uygulama açıldığında PIN istemek için Android Erişilebilirlik özel erişimi isteğe bağlıdır. Telefon numarası, arama, SMS veya rehber izni istemez.",
+                        "PIN yalnızca ShieldFive ekranlarını korur. Telefon numarası, arama, SMS veya rehber izni istemez.",
                         color = Color(0xFFAEB6CA),
                         fontSize = 13.sp
                     )
