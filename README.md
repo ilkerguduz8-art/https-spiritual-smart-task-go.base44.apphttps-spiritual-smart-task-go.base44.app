@@ -1,18 +1,21 @@
 # https-spiritual-smart-task-go.base44.apphttps-spiritual-smart-task-go.base44.app
 # ShieldFive
 
-Android için gizli 5 haneli PIN, yerel izin denetimi ve gizlilik özeti içeren Compose uygulaması.
+Android için 5 haneli PIN, isteğe bağlı seçili uygulama kilidi, çevrimdışı yardım ve araba oyunu içeren Compose uygulaması.
 
 ## Özellikler
 
 - 5 haneli PIN oluşturma, değiştirme ve uygulama kilitleme
 - PIN alanları maskelenir; ilk kurulumda PIN iki kez doğrulanır
-- Uygulama ekranı PIN ister; iki yanlış girişten sonra bir dakika bekletir
-- PIN yalnızca ShieldFive'ı korur; diğer uygulamaları kilitlemez
+- ShieldFive ve kullanıcının seçtiği uygulamalar için PIN; iki yanlış girişten sonra bir dakika bekletir
+- Seçili uygulama kilidi için kullanıcının Android Erişilebilirlik ayarından ayrıca özel erişim vermesi gerekir
 - Telefon numarası, arama, SMS, rehber veya internet izni istemez
+- Kilit hizmeti yalnızca seçilen uygulamanın açılma olayını izler; ekran içeriğini veya tuş girişlerini okumaz
 - Başlatıcıda görünen uygulamaların hassas izinlerini kontrol eden yerel tarama
 - Hassas izin isteyen uygulamaların adlarını ve izinlerini gösterir
 - Uygulama izinlerini veya Android güvenlik ayarlarını açmak için kısayollar
+- Sınırlı, hazır yanıtlar veren çevrimdışı yardım (ChatGPT veya genel amaçlı yapay zekâ değildir)
+- Cihazda çalışan basit araba oyunu
 - Koyu yeşil, modern güvenlik paneli
 
 ## Android Studio
@@ -21,7 +24,7 @@ Android için gizli 5 haneli PIN, yerel izin denetimi ve gizlilik özeti içeren
 2. Gradle senkronizasyonu tamamlanınca uygulamayı çalıştırın.
 3. Minimum Android sürümü 8.0 (API 26)'dır; Android 16 (API 36) hedeflenir.
 
-> İzin denetimi uygulamaların bildirdiği izinleri listeler; özel dosyaları inceleyemez ve antivirüs değildir. İzin isteği tek başına kötü amaçlı yazılım kanıtı değildir.
+> İzin denetimi uygulamaların bildirdiği izinleri listeler; özel dosyaları inceleyemez ve antivirüs değildir. Uygulama kilidi Android özel erişimine bağlıdır; ayarlardan kapatılabilir ve cihazı tam koruma altına almaz.
 
 ## Google Play hazırlığı
 
